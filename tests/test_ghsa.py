@@ -11,11 +11,13 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
+from conftest import frozen_datetime
 from test_pipeline import NOW
 from waldo.collect import collect
 from waldo.config.loader import ConfigBundle, load_config
 from waldo.notify.message import build_message
 from waldo.pipeline import process
+from waldo.sources import ghsa
 from waldo.sources.ghsa import parse_range, purl, to_event
 from waldo.store import connect, migrate
 
@@ -84,7 +86,10 @@ def mock_api(seen: list[str]) -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def test_collect_pages_and_moves_the_cursor(conn: sqlite3.Connection, bundle: ConfigBundle) -> None:
+def test_collect_pages_and_moves_the_cursor(
+    conn: sqlite3.Connection, bundle: ConfigBundle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ghsa, "datetime", frozen_datetime(NOW))  # the backfill counts from now
     seen: list[str] = []
     runs = collect(conn, mock_api(seen), bundle, only={"ghsa"}, force=True, now=NOW)
     assert runs[0].status == "ok", runs[0].error

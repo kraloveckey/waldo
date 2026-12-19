@@ -192,7 +192,7 @@ def deadline(msg: Message, today: date | None = None) -> tuple[str, str] | None:
     """("Patch by", "Fri 4 Dec"), ("Overdue since", "Mon 20 Oct"), ("Patch within", "7d") or None."""
     if msg.patch_by is not None:
         today = today or datetime.now(UTC).date()
-        return ("Overdue since" if msg.patch_by < today else "Patch by"), _day(msg.patch_by)
+        return ("Overdue since" if msg.patch_by < today else "Patch by"), _day(msg.patch_by, today)
     if msg.sla:
         return "Patch within", msg.sla
     return None

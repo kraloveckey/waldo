@@ -44,6 +44,8 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
 - Google Chat spaces as a channel through an incoming webhook: the same text as Telegram in Chat
   markup, links at the end, escalations and digest parts in one thread (ADR-079).
 - The dashboard page can also go by email, as an attachment (`dashboard.channels`).
+- Exposure: "recently seen" counts from the run's time, not the wall clock; tests no longer depend
+  on today's date (the suite passes with the clock moved years ahead).
 - Docker image on Python 3.13; `.dockerignore` keeps local files out of the image.
 - Database growth (ADR-078): event payloads stored compressed (about a tenth of the size), the
   audit log kept for `storage.audit_days` (180), `waldo db stats` and `waldo db compact --yes` for an

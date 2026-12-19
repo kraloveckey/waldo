@@ -166,13 +166,15 @@ class ExposureReport:
     items: set[str] = field(default_factory=set)
 
 
-def item_exposure(conn: sqlite3.Connection, config: ConfigBundle) -> dict[str, list[str]]:
+def item_exposure(
+    conn: sqlite3.Connection, config: ConfigBundle, now: datetime | None = None
+) -> dict[str, list[str]]:
     """watch item → "host:port" where its product shows on a public IP (InternetDB CPEs)."""
     from waldo.match import CompiledItem
 
     items = [(i, CompiledItem(i)) for i in config.watchlist.items if i.active]
     out: dict[str, list[str]] = {}
-    recent = (datetime.now(UTC) - RECENT).isoformat()
+    recent = ((now or datetime.now(UTC)) - RECENT).isoformat()  # the run's clock, not the wall's
     rows = conn.execute(
         "SELECT ip, ports, cpes, tags FROM exposure_ips"
         " WHERE ip IN (SELECT ip FROM exposure_names WHERE seen_at >= ?)",
@@ -262,7 +264,7 @@ def run_exposure(
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, stamp),
         )
-    exposed = item_exposure(conn, config)
+    exposed = item_exposure(conn, config, now)
     old = {r[0] for r in conn.execute("SELECT watch_id FROM exposure_items")}
     conn.execute("DELETE FROM exposure_items")
     conn.executemany("INSERT INTO exposure_items (watch_id, places) VALUES (?, ?)",

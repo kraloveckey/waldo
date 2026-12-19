@@ -165,7 +165,13 @@ def _source(type_: str, **kw: object) -> Source:
     )
 
 
-def test_fetch_uses_etag_and_backfill() -> None:
+def test_fetch_uses_etag_and_backfill(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import UTC, datetime
+
+    from conftest import frozen_datetime
+    from waldo.sources import weaponized
+
+    monkeypatch.setattr(weaponized, "datetime", frozen_datetime(datetime(2026, 12, 1, tzinfo=UTC)))
     seen: list[str | None] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
