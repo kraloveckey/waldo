@@ -10,7 +10,8 @@ tests
 docs
 assets
 deploy
-config
+config/*
+!config/*.example.yaml
 # never in an image: your own files, notes, CI and helper scripts
 private
 CLAUDE.md

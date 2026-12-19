@@ -14,6 +14,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
+# the example configs go into the package (waldo config init); your own config never does
+COPY config/*.example.yaml ./config/
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13-slim
