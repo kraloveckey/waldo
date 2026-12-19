@@ -1,0 +1,103 @@
+# Waldo channels – WHERE to send. Secrets only via ${ENV}.
+# What goes where is defined in rules.yaml → routes.
+
+channels:
+  - id: tg-security
+    type: telegram
+    bot_token: "${TELEGRAM_BOT_TOKEN}"
+    chat_id: "${TELEGRAM_CHAT_ID}"          # forum supergroup
+    topics:                                 # message_thread_id per topic
+      critical: "${TG_TOPIC_CRITICAL}"
+      digest: "${TG_TOPIC_DIGEST}"
+      releases: "${TG_TOPIC_RELEASES}"
+      exploits: "${TG_TOPIC_EXPLOITS}"
+      security-releases: "${TG_TOPIC_SECURITY_RELEASES}"   # optional: releases that fix a vulnerability
+      environment: "${TG_TOPIC_ENVIRONMENT}"  # optional: your hosts – fleet alerts and digests (rules.yaml → fleet)
+      leaks: "${TG_TOPIC_LEAKS}"              # optional: rules.yaml → leaks
+    actions: true                           # Done / Snooze / Mute buttons under findings (ADR-037)
+    # actions_from: [123456789]             # only these Telegram user ids may press them
+    silent_levels: [LOW, INFO]              # disable_notification
+    link_preview: false
+
+  # Discord through the Waldo bot (ADR-071, docs/discord-bot.md): Done / Snooze / Mute buttons,
+  # slash commands for one role, replies under the first message. The bot posts under its own name
+  # and icon. Without a bot, a channel can use a webhook instead:
+  #   webhook_url: "${DISCORD_WEBHOOK_CRITICAL}"   (in place of bot_token, channel_id, actions_role_id)
+  - id: discord-critical
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_CRITICAL}"    # Developer Mode → right-click the channel → Copy Channel ID
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"   # who may press buttons and use commands
+    allowed_mentions: none                  # ALWAYS: feed text must never trigger @everyone
+    role_mention_for: [CRITICAL]            # optional <@&ROLE_ID> for CRITICAL only
+    role_id: "${DISCORD_ROLE_SECOPS}"
+
+  - id: discord-digest
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_DIGEST}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: discord-releases
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_RELEASES}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: discord-security-releases   # optional
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_SECURITY_RELEASES}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: discord-exploits
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_EXPLOITS}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: discord-environment   # optional: only with a wazuh source and rules.yaml → fleet
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_ENVIRONMENT}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: discord-leaks   # optional: rules.yaml → leaks
+    type: discord
+    bot_token: "${DISCORD_BOT_TOKEN}"
+    channel_id: "${DISCORD_CHANNEL_LEAKS}"
+    actions_role_id: "${DISCORD_ROLE_SECOPS}"
+    allowed_mentions: none
+
+  - id: email-security
+    type: email
+    smtp: { host: "${SMTP_HOST}", port: 587, tls: starttls, user: "${SMTP_USER}", password: "${SMTP_PASS}" }
+    from: "Waldo <waldo@example.com>"
+    to: ["security@example.com"]
+    list_id: "waldo.security.example.com"
+    # logo: false                    # the Waldo logo above the text is attached inline (default: on)
+
+  # a Google Chat space (ADR-079): in the space, Apps & integrations → Webhooks → Add webhook,
+  # copy the whole URL into the env file. The same text as Telegram, links at the end, no buttons.
+  # Use its id in rules.yaml routes like any other channel.
+  - id: gchat-security
+    type: google_chat
+    webhook_url: "${GOOGLE_CHAT_WEBHOOK_URL}"
+    # threads: false                  # escalations and digest parts reply in a thread (default: on)
+    active: false
+
+  # fallback example: anything Apprise supports (ntfy, Gotify, Matrix, ...)
+  - id: ntfy-phone
+    type: apprise
+    url: "${APPRISE_NTFY_URL}"
+    active: false
+
+heartbeat:
+  uptime_kuma_push_url: "${UPTIME_KUMA_PUSH_URL}"   # push monitor: Waldo is alive after every cycle
+  interval: 5m                                      # how often `waldo run` reports when idle
+  source_stale_after: 6h                            # "down" when a source has had no success this long

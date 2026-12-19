@@ -1,0 +1,30 @@
+# Waldo on a Linux server or on a Mac with Docker Desktop / OrbStack.
+#   cp .env.example .env && chmod 600 .env    # fill in secrets
+#   mkdir -p config && cp config/*.example.yaml ...   # see deploy/README.md
+#   docker compose run --rm waldo config validate
+#   docker compose up -d
+
+services:
+  waldo:
+    build: .
+    image: waldo:local
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config:/config:ro
+      - waldo-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    user: "10001:10001"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  waldo-data:

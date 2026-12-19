@@ -1,0 +1,50 @@
+# /etc/systemd/system/waldo.service – native Linux install (see deploy/README.md).
+[Unit]
+Description=Waldo – threat intel and release watch
+Documentation=file:///opt/waldo/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/local/bin/waldo --config-dir /etc/waldo --data-dir /var/lib/waldo config validate
+ExecStart=/usr/local/bin/waldo --config-dir /etc/waldo --data-dir /var/lib/waldo --log-format json run
+# Secrets: root-owned, chmod 600; systemd reads it before dropping privileges.
+EnvironmentFile=/etc/waldo/waldo.env
+Restart=on-failure
+RestartSec=30s
+# exit 3 = another instance holds the lock; do not restart-loop on it
+RestartPreventExitStatus=3
+
+# Identity and directories
+DynamicUser=yes
+StateDirectory=waldo
+StateDirectoryMode=0700
+ConfigurationDirectory=waldo
+UMask=0077
+
+# Hardening: outbound HTTPS only, nothing else
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

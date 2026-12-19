@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.32"   # keep in sync with Dockerfile (ADR-016)
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+      - name: Sync
+        run: uv sync --frozen --python ${{ matrix.python }}
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: No em dash
+        run: "! grep -rnP --exclude-dir=.git --exclude-dir=.venv '\\x{2014}' ."
+      - name: Types
+        run: uv run mypy
+      - name: Tests
+        run: uv run pytest --cov=waldo --cov-report=term-missing
+      - name: Validate example configs
+        run: uv run waldo --config-dir config config validate --example --no-env --strict
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        run: python -m pip install "uv==${UV_VERSION}"
+      - name: Known vulnerabilities in dependencies (pip-audit)
+        run: |
+          uv export --frozen --no-hashes --format requirements-txt | grep -v '^-e' > requirements.txt
+          uvx pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off
+      - name: Deep fuzz of the feed parsers
+        run: |
+          uv sync --frozen
+          WALDO_FUZZ_EXAMPLES=2000 uv run pytest tests/test_fuzz_sources.py -q
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (whole history)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git . --config .gitleaks.toml --redact --no-banner -v
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t waldo:ci .
+      - name: Smoke test
+        run: docker run --rm --read-only -v "$PWD/config:/config:ro" waldo:ci config validate --example --no-env
+      - name: Database in a volume, as UID 10001
+        run: |
+          docker volume create waldo-ci
+          docker run --rm --read-only --tmpfs /tmp -v "$PWD/config:/config:ro" -v waldo-ci:/data waldo:ci db stats
+      - name: Compose file
+        run: |
+          touch .env
+          docker compose config -q

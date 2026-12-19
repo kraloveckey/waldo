@@ -1,0 +1,78 @@
+[project]
+name = "waldo"
+version = "0.1.0"
+description = "Self-hosted threat intelligence and release watch for your stack"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "kraloveckey" }]
+dependencies = [
+    "pydantic>=2.9,<3",
+    "pyyaml>=6.0.2",
+    "typer>=0.15",
+    "httpx>=0.28",
+    "structlog>=24.4",
+    "platformdirs>=4.3",
+    "filelock>=4.3",  # 4.2.x: known vulnerabilities (pip-audit, Dec 2026)
+    "websockets>=15",
+]
+
+[project.urls]
+Homepage = "https://github.com/kraloveckey/waldo"
+Issues = "https://github.com/kraloveckey/waldo/issues"
+
+[project.scripts]
+waldo = "waldo.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-pyyaml>=6.0",
+    "pre-commit>=4.0",
+    "hypothesis>=6.176.1",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/waldo"]
+
+# Ship the example configs inside the package so `waldo config init` works after `uv tool install`
+# and in the Docker image. Listed one by one: real config/*.yaml files must never end up in a wheel.
+[tool.hatch.build.targets.wheel.force-include]
+"config/watchlist.example.yaml" = "waldo/examples/watchlist.example.yaml"
+"config/sources.example.yaml" = "waldo/examples/sources.example.yaml"
+"config/channels.example.yaml" = "waldo/examples/channels.example.yaml"
+"config/rules.example.yaml" = "waldo/examples/rules.example.yaml"
+
+[tool.uv]
+required-version = ">=0.11"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "N"]
+ignore = ["S101"]  # assert is fine in tests
+allowed-confusables = ["–"]  # en dash is the project standard (ADR-015)
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PTH"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/waldo"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"

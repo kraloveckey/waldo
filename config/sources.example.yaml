@@ -1,0 +1,277 @@
+# Waldo sources.
+# tier:  A (priority, every 30–60 min) | B (context, every 2–4 h)
+# kind:  vuln | advisory | news | intel | release
+# type:  kev | cvelist | nvd | ghsa | osv | epss | rss | html | csaf | poc_github | exploitdb | metasploit | nuclei | circl
+# role:  primary (creates events, default) | enrich (only adds data to known threats)
+# urls:  candidates tried in order; the first that parses is used.
+# All sources are correlated by identifier – overlap is intended, duplicates are never sent.
+
+sources:
+  # ---- core vulnerability data ----
+  - id: cisa-kev
+    type: kev
+    tier: A
+    kind: vuln
+    group: Exploited vulnerabilities
+    home: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+    urls:
+      - https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+      - https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json   # official mirror
+    interval: 30m
+
+  - id: cvelist
+    type: cvelist                 # CVEProject/cvelistV5: streams the newest part of cves/deltaLog.json
+    tier: A
+    kind: vuln
+    group: Vulnerability database
+    home: https://github.com/CVEProject/cvelistV5
+    repo: CVEProject/cvelistV5
+    urls: ["https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json"]
+    interval: 30m
+    backfill: 2h                  # first run only: how far back to read
+    max_records: 2000             # per run safety cap
+
+  - id: nvd
+    type: nvd
+    tier: A
+    kind: vuln
+    role: enrich                  # CPE and CVSS for known CVEs
+    group: Vulnerability database
+    home: https://nvd.nist.gov/vuln
+    urls: ["https://services.nvd.nist.gov/rest/json/cves/2.0"]
+    interval: 2h
+    # backfill: 14d        first run: how far back (read over several runs, all of it as history)
+    # max_records: 20000   CVEs per run
+    auth: { api_key: "${NVD_API_KEY}" }  # 50 requests per 30 s instead of 5
+
+  - id: ghsa
+    type: ghsa
+    tier: A
+    kind: vuln
+    group: Vulnerability database
+    home: https://github.com/advisories
+    interval: 1h
+    # backfill: 365d      first run: how far back (read over several runs, all of it as history)
+    # max_records: 3000   advisories per run
+    auth: { github_token: "${GITHUB_TOKEN}" }  # no permissions needed; 5000 requests/h instead of 60
+
+  - id: osv
+    type: osv
+    tier: A
+    kind: vuln
+    role: enrich                  # fixed versions for fleet detections Wazuh gave none for (ADR-070)
+    home: https://osv.dev/
+    urls: ["https://api.osv.dev/v1"]
+    interval: 6h                  # sends CVE ids, package names and versions; nothing about hosts
+
+  - id: epss
+    type: epss
+    tier: A
+    kind: vuln
+    role: enrich
+    home: https://www.first.org/epss/
+    urls: ["https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"]  # daily file, all CVEs
+    interval: 24h
+
+  # ---- vendors ----
+  - id: fortinet-psirt
+    type: rss
+    tier: A
+    kind: advisory
+    group: Vendor advisories
+    home: https://www.fortiguard.com/psirt
+    urls: ["https://filestore.fortinet.com/fortiguard/rss/ir.xml"]
+
+  - id: msrc
+    type: rss
+    tier: A
+    kind: advisory
+    group: Vendor advisories
+    home: https://msrc.microsoft.com/update-guide
+    urls: ["https://api.msrc.microsoft.com/update-guide/rss"]
+    max_entries: 200              # MSRC returns thousands of entries
+
+  - id: atlassian
+    type: rss
+    tier: A
+    kind: advisory
+    group: Vendor advisories
+    home: https://www.atlassian.com/trust/security/advisories
+    urls: ["https://jira.atlassian.com/sr/jira.issueviews:searchrequest-rss/temp/SearchRequest.xml?jqlQuery=labels%20%3D%20advisory%20AND%20project%20in%20(CONFSERVER%2C%20JRASERVER%2C%20JSDSERVER)%20ORDER%20BY%20created%20DESC&tempMax=50"]
+
+  - id: ubuntu-usn
+    type: rss
+    tier: A
+    kind: advisory
+    group: Vendor advisories
+    home: https://ubuntu.com/security/notices
+    urls: ["https://ubuntu.com/security/notices/rss.xml"]
+
+  - id: gitlab
+    type: rss
+    tier: A
+    kind: advisory
+    group: Vendor advisories
+    home: https://about.gitlab.com/releases/categories/releases/
+    urls: ["https://about.gitlab.com/security-releases.xml", "https://about.gitlab.com/atom.xml"]
+
+  # ---- CERTs / government ----
+  - id: cert-ua
+    type: rss
+    tier: A
+    kind: advisory
+    group: Government agencies and CERTs
+    home: https://cert.gov.ua/
+    urls: ["https://cert.gov.ua/api/articles/rss"]
+
+  - id: cisa-advisories
+    type: rss
+    tier: A
+    kind: advisory
+    group: Government agencies and CERTs
+    home: https://www.cisa.gov/news-events/cybersecurity-advisories
+    urls: ["https://www.cisa.gov/cybersecurity-advisories/all.xml"]
+
+  # ---- exploit and research intelligence (phase 4) ----
+  # PoC links are shown as links only, labelled "unverified, may be malicious". Never cloned or executed.
+  - id: poc-search
+    type: poc_search                 # new PoC repositories from GitHub search, every 30 min (ADR-056)
+    tier: A
+    kind: intel
+    role: enrich
+    home: https://github.com/search?q=CVE&type=repositories&s=updated
+    interval: 30m
+    auth: { github_token: "${GITHUB_TOKEN}" }
+
+  - id: poc-in-github
+    type: poc_github
+    tier: A
+    kind: intel
+    role: enrich
+    home: https://github.com/nomi-sec/PoC-in-GitHub
+    repo: nomi-sec/PoC-in-GitHub
+    interval: 2h
+    min_stars: 0
+    auth: { github_token: "${GITHUB_TOKEN}" }
+
+  # Ready-made exploits and detection templates (ADR-058): a Metasploit module, a verified Exploit-DB
+  # entry or a Nuclei template makes a threat "weaponized". Only the index files are read; exploit
+  # code is linked, never downloaded or run. Optional: backfill: 1825d skips CVEs older than that.
+  - id: exploitdb
+    type: exploitdb
+    tier: A
+    kind: intel
+    role: enrich
+    home: https://www.exploit-db.com/
+    urls: [https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv]
+    interval: 6h
+
+  - id: metasploit
+    type: metasploit
+    tier: A
+    kind: intel
+    role: enrich
+    home: https://github.com/rapid7/metasploit-framework
+    urls: [https://raw.githubusercontent.com/rapid7/metasploit-framework/master/db/modules_metadata_base.json]
+    interval: 6h
+
+  - id: nuclei-templates
+    type: nuclei
+    tier: A
+    kind: intel
+    role: enrich
+    home: https://github.com/projectdiscovery/nuclei-templates
+    urls: [https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/cves.json]
+    interval: 6h
+
+  - id: circl-sightings
+    type: circl
+    tier: B
+    kind: intel
+    role: enrich
+    home: https://vulnerability.circl.lu/
+    urls: ["https://vulnerability.circl.lu/api"]
+    interval: 2h
+
+  - id: sigma
+    type: sigma
+    tier: A
+    kind: intel
+    role: enrich                  # links to SigmaHQ detection rules for a CVE (ADR-077)
+    home: https://github.com/SigmaHQ/sigma
+    urls: ["https://api.github.com/repos/SigmaHQ/sigma/git/trees/master?recursive=1"]
+    interval: 24h
+
+  - id: euvd
+    type: euvd
+    tier: A
+    kind: intel
+    role: enrich                  # exploited per ENISA (EU KEV from EU CSIRTs, and CISA KEV); no key
+    home: https://euvd.enisa.europa.eu/
+    urls: ["https://euvdservices.enisa.europa.eu/api"]
+    interval: 12h
+
+  - id: vulncheck-kev
+    type: vulncheck_kev
+    tier: A
+    kind: intel
+    role: enrich                  # exploited per VulnCheck: CISA KEV and many more, with the reports
+    home: https://vulncheck.com/kev
+    urls: ["https://api.vulncheck.com/v3"]
+    interval: 6h
+    auth: { api_key: "${VULNCHECK_API_KEY}" }   # free community account; VulnCheck asks for attribution
+    active: false                 # set VULNCHECK_API_KEY, then true
+
+  # ---- news and research: tier B, context and "exploited" signal only ----
+  # Only entries that name a CVE are kept; they add a reference and the "actively exploited" signal,
+  # and never match a watch item by themselves (ADR-051).
+  - id: bleepingcomputer
+    type: rss
+    tier: B
+    kind: news
+    group: Security news
+    home: https://www.bleepingcomputer.com/
+    urls: ["https://www.bleepingcomputer.com/feed/"]
+
+  - id: thehackernews
+    type: rss
+    tier: B
+    kind: news
+    group: Security news
+    home: https://thehackernews.com/
+    urls: ["https://feeds.feedburner.com/TheHackersNews"]
+
+  - id: watchtowr
+    type: rss
+    tier: B
+    kind: news
+    group: Research
+    home: https://labs.watchtowr.com/
+    urls: ["https://labs.watchtowr.com/rss/"]
+
+  # ---- your own fleet (optional, ADR-034): what Wazuh found on your agents ----
+  # Read-only. Create an indexer user whose role can only read wazuh-states-vulnerabilities-*
+  # (and, optional, wazuh-states-inventory-system-* to leave out kernels that are not running).
+  # The indexer counts the fleet; documents are read only for CVEs Waldo has a signal for.
+  # Off until active: true and rules.yaml → fleet are set.
+  - id: wazuh
+    type: wazuh
+    tier: A
+    kind: fleet
+    role: fleet
+    active: false
+    group: Fleet
+    urls: ["https://wazuh-indexer.example.lan:9200"]   # your indexer, port 9200
+    ca_file: /etc/waldo/wazuh-root-ca.pem   # the indexer's root-ca.pem; or verify_tls: false in a lab
+    interval: 1h
+    auth: { user: "${WAZUH_INDEXER_USER}", password: "${WAZUH_INDEXER_PASSWORD}" }
+    # Reachable only through SSH (ADR-061): Waldo opens the tunnel for the few seconds of each run and
+    # closes it. The url is then the local end (https://127.0.0.1:9200), ssh_host a Host from
+    # ~/.ssh/config without LocalForward. See docs/wazuh-tunnel.md.
+    # tunnel: { ssh_host: wazuh-tunnel }
+
+# Release sources are generated from the watchlist (releases.github / releases.web / eol).
+release_defaults:
+  interval: 6h
+  include_prerelease: false
+  auth: { github_token: "${GITHUB_TOKEN}" }

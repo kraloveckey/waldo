@@ -1,0 +1,34 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# local runtime
+/data/
+/config/sbom/
+
+# Your own configuration and secrets never go into git. Keep them outside the repository
+# (~/.config/waldo, docs/PUBLISHING.md); these lines are the safety net if a copy lands here.
+.env
+.env.*
+!.env.example
+/config/*.yaml
+!/config/*.example.yaml
+/config/*.bak-*
+*.pem
+*.key
+*.p12
+/private/
+# notes for the AI assistant that works on this repository: local only
+CLAUDE.md
+
+# OS / tooling noise
+.DS_Store
+Claude outputs/

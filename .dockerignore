@@ -1,0 +1,22 @@
+.git
+.venv
+.env
+data
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+docs
+assets
+deploy
+config
+# never in an image: your own files, notes, CI and helper scripts
+private
+CLAUDE.md
+.github
+scripts
+.DS_Store
+.env.*
+*.pem
+*.key

@@ -1,0 +1,28 @@
+[
+ {
+  "id": 3,
+  "ghsa_id": "GHSA-q8v4-6w7m-9c3p",
+  "cve_id": "CVE-2026-0999",
+  "html_url": "https://github.com/advisories/GHSA-q8v4-6w7m-9c3p",
+  "summary": "Withdrawn: duplicate of another advisory",
+  "description": "Withdrawn.",
+  "type": "reviewed",
+  "severity": "low",
+  "identifiers": [],
+  "references": [],
+  "published_at": "2026-11-01T00:00:00Z",
+  "updated_at": "2026-11-22T00:00:00Z",
+  "withdrawn_at": "2026-11-22T00:00:00Z",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "Some_Package"
+    },
+    "vulnerable_version_range": "= 1.2.0",
+    "first_patched_version": "1.2.1"
+   }
+  ],
+  "cwes": []
+ }
+]

@@ -1,0 +1,204 @@
+# Waldo rules – HOW to score and WHERE to route.
+# The first matching rule sets the level; every matching rule adds its reason.
+# Fields: matched, kev, exploited_text, exploit_maturity (none|poc|weaponized|exploited), epss, cvss,
+#         hot, dependency, bundled, age_days, kev_age_days, version_verdict, criticality, exposure, kind,
+#         attacked (honeypots see it exploited these days, ADR-046),
+#         release.type, release.fixes_open_finding, eol_days
+
+thresholds:
+  epss_high: 0.10
+  cvss_critical: 9.0
+  cvss_high: 7.0
+
+security:
+  - { when: "matched and kev",                                    level: CRITICAL, reason: "CISA KEV: exploited in the wild" }
+  - { when: "matched and exploited_text",                         level: CRITICAL, reason: "source reports active exploitation" }
+  - { when: "matched and attacked",                               level: HIGH,     reason: "attacked now: honeypots see it exploited this week" }
+  - { when: "matched and exploit_maturity == 'weaponized'",       level: HIGH,     reason: "weaponized exploit available (Metasploit / Exploit-DB / Nuclei)" }
+  - { when: "matched and hot and not dependency",                 level: HIGH,     reason: "RCE / auth bypass in a self-hosted product" }
+  - { when: "matched and epss >= epss_high",                      level: HIGH,     reason: "EPSS >= 10%" }
+  - { when: "matched and cvss >= cvss_critical and exposure == 'internet'", level: HIGH, reason: "CVSS >= 9 on an internet-facing product" }
+  - { when: "matched and criticality == 'crown_jewel' and cvss >= cvss_high", level: HIGH, reason: "crown jewel, CVSS >= 7" }
+  - { when: "matched and exploit_maturity == 'poc' and cvss >= cvss_high", level: HIGH, reason: "public PoC, CVSS >= 7" }
+  - { when: "matched and kind in ['vuln','advisory'] and cvss >= cvss_high", level: MEDIUM, reason: "advisory / CVE, CVSS >= 7" }
+  - { when: "matched",                                            level: LOW }
+  - { when: "kev or exploited_text",                              level: INFO,     reason: "not our stack, but exploited" }
+  - { when: "true",                                               level: DROP }
+
+# Modifiers cap the level after the rules above. Exploited threats are capped only where a
+# modifier says so explicitly (the old-KEV cap below).
+#   bundled:  matched only via the advisory's product list, the product itself not named in the text
+#             (e.g. netty inside "Red Hat build of Keycloak")
+#   age_days: days since the CVE was published; old records are often just updated, not new
+modifiers:
+  - { when: "version_verdict == 'not_affected'", cap: INFO, reason: "our version is not affected" }
+  - { when: "dependency and not (kev or exploited_text or attacked)", cap: LOW, reason: "third-party dependency inside the product, not exploited" }
+  - { when: "bundled and not (kev or exploited_text or attacked)", cap: LOW, reason: "flaw in a component bundled with the product, not exploited" }
+  - { when: "age_days is not None and age_days > 30 and not (kev or exploited_text or attacked)", cap: LOW, reason: "published more than 30 days ago, not exploited" }
+  - { when: "criticality == 'low' and not (kev or exploited_text or attacked)", cap: LOW, reason: "low-criticality watch item, not exploited" }
+  #   kev_age_days: days since CISA added it to KEV. A CVE over a year old that has been in KEV for more
+  #   than 30 days and is matched only now (NVD added a CPE) is history, not breaking news.
+  - { when: "kev and kev_age_days is not None and kev_age_days > 30 and age_days is not None and age_days > 365", cap: HIGH, reason: "old CVE, in KEV for a long time" }
+
+release:
+  - { when: "release.fixes_open_finding",               level: HIGH,   reason: "release fixes an open finding" }
+  - { when: "release.type == 'security'",               level: MEDIUM, reason: "security release" }
+  - { when: "eol_days is not None and eol_days <= 0",   level: HIGH,   reason: "branch is end-of-life" }
+  - { when: "eol_days is not None and eol_days <= 90",  level: MEDIUM, reason: "end-of-life within 90 days" }
+  - { when: "release.type == 'major'",                  level: MEDIUM, reason: "major release: possible breaking changes" }
+  - { when: "release.type in ['minor','patch']",        level: LOW }
+
+sla:   # remediation hint shown in messages
+  CRITICAL: 72h
+  HIGH: 7d
+  MEDIUM: 14d
+  LOW: 60d
+
+routes:
+  - { levels: [CRITICAL],          domain: security, mode: instant, channels: [tg-security:critical, discord-critical, email-security] }
+  - { levels: [HIGH],              domain: security, mode: instant, channels: [tg-security:critical, discord-critical] }
+  - { levels: [MEDIUM, LOW, INFO], domain: security, mode: digest,  channels: [email-security, tg-security:digest, discord-digest] }
+  - { levels: [HIGH, MEDIUM],      domain: release,  mode: instant, channels: [tg-security:releases, discord-releases] }
+  - { levels: [LOW],               domain: release,  mode: digest,  channels: [discord-releases] }
+  # Every release at once, security releases apart (ADR-067): `types` takes major | minor | patch |
+  # security | eol; LOW arrives silently where the Telegram channel has LOW in silent_levels.
+  # - { levels: [HIGH, MEDIUM, LOW], domain: release, types: [security], mode: instant, channels: [tg-security:security-releases, discord-security-releases] }
+  # - { levels: [HIGH, MEDIUM, LOW], domain: release, types: [major, minor, patch, eol], mode: instant, channels: [tg-security:releases, discord-releases] }
+
+schedule:
+  timezone: Europe/Kyiv
+  digest: "0 9 * * 1-5"
+  weekly: "30 8 * * 1"
+  quiet_hours: { from: "21:00", to: "08:00", allow: [CRITICAL] }
+
+# The daily digest lists findings one by one; updated old records (a source changed an old CVE,
+# not exploited, level not raised) below this level only add to a count line.
+digest:
+  list_updated_from: MEDIUM
+  max_parts: 20                      # messages per digest in Telegram / Discord; email gets everything
+  links_per_group: 0                 # chat: CVE links per folded product, the rest counted (0: all); mail: all
+
+# Instant findings of one item and one level in one cycle (a vendor's patch day) arrive as one
+# message when there are at least min_findings; CRITICAL always gets its own message.
+grouping:
+  min_findings: 4
+  max_level: HIGH
+
+# Your Wazuh fleet (optional, ADR-034; needs the wazuh source). Alerts when a CVE that Wazuh found
+# on your hosts is exploited, in KEV, has a public exploit or a high EPSS – once per CVE and signal.
+# Fleet digests follow schedule.digest (daily) and schedule.weekly; the weekly one also suggests
+# watchlist items (waldo fleet suggest prints them as YAML, nothing is applied automatically).
+# fleet:
+#   channels: [tg-security:environment, discord-environment]
+#   alert_on: [kev, exploited, weaponized, epss]   # also: poc
+#   min_epss: 0.1
+#   show_hosts: true                   # false: host counts only, no names in messages
+#   max_hosts: 5
+#   suggest_min_hosts: 2
+
+# Patch reminders (ADR-038): findings at or above min_level, past rules.sla or the CISA KEV due
+# date, not marked Done. snooze / mute: what the Telegram buttons do (ADR-037).
+reminders:
+  min_level: HIGH
+  snooze: 7d
+  mute: 30d
+
+# Daily database backups (ADR-041): <data dir>/backups, gzip, 7 days + 4 Mondays, at most max_mb.
+backup:
+  enabled: true
+  keep_daily: 7
+  keep_weekly: 4
+  max_mb: 500
+
+# Database housekeeping (ADR-078): days of audit log to keep, 0 keeps everything.
+# storage:
+#   audit_days: 180
+
+# A laptop (ADR-060): no cycles and no bot polling while on battery; Uptime Kuma gets
+# "up, paused: on battery". Back on AC power, the next cycle starts within a minute and catches up.
+power:
+  pause_on_battery: false
+
+# Internet exposure (ADR-044), passive: CT names → DNS → Shodan InternetDB. Nothing is scanned.
+# exposure:
+#   domains: [example.com]
+#   include: []                        # regexes: keep only these names
+#   exclude: ['^(dev|test)[.-]']
+#   every: 24h
+#   channels: [tg-security:critical]   # a new open port / a new CVE on your IP
+
+# SBOMs (ADR-047, docs/sbom.md): CycloneDX JSON made by syft. Components become installed versions;
+# OSV says which have known vulnerabilities. Instant alert only for attacked / KEV / exploited ones.
+# sbom:
+#   dir: null                          # default <config dir>/sbom: every *.json in it
+#   ssh:                               # a file a server writes itself, read with ssh <host> cat -- <path>
+#     - {name: keycloak, host: waldo-keycloak, path: /var/lib/waldo-sbom/keycloak.json}
+#   urls:
+#     - {name: ci-app, url: "https://ci.example.com/sbom/app.cdx.json", token_env: SBOM_TOKEN}
+#   images: ["n8nio/n8n:1.80.0"]       # scanned here with syft (brew install syft)
+#   every: 6h
+#   max_age: 14d                       # older SBOMs: a warning in waldo doctor
+#   osv: true                          # sends package names and versions to osv.dev, nothing else
+#   channels: [tg-security:critical]
+
+# Two audiences (ADR-055): facts about your environment – your versions and hosts, end of life,
+# exposure, fleet, leaks – go only to private destinations. Every destination of fleet, exposure,
+# leaks and dashboard is private too. Empty: one audience, everything everywhere.
+# environment_channels: [tg-security:environment, discord-environment]
+
+# Leaked secrets and internal names (ADR-053). Private: results go only to these channels and to
+# `waldo leaks`; keep the channels private. Values are never stored or sent.
+# leaks:
+#   keywords: [example.com, example]           # GitHub code search, every 6 h (needs the GitHub token)
+#   exclude_repos: ['^example-org/']            # your own public code
+#   gitlab:                                     # whole history with gitleaks (brew install gitleaks)
+#     url: https://gitlab.example.com
+#     token_env: GITLAB_TOKEN                   # read_api + read_repository, in .env
+#     exclude: ['^sandbox/']
+#     max_repo_mb: 500
+#     budget_minutes: 5                         # per cycle; a big server takes a few days the first time
+#   web: false                                  # true: one GET per own host for /.git/HEAD and /.env
+#   channels: [tg-security:leaks, discord-leaks]   # empty: terminal only
+
+# The management page (ADR-048): <data dir>/dashboard.html, once a day and after the weekly report.
+# On by default; `waldo dashboard --open` writes and opens it now.
+dashboard:
+  enabled: true
+  weeks: 12                            # weeks in the trend charts
+  show_hosts: true                     # host names in the tables; false: counts only
+  channels: []                         # the page as a file with the weekly report (Telegram, Discord, email)
+
+# The weekly report on schedule.weekly: findings, done, overdue, source health, suggestions.
+# weekly_report:
+#   channels: [tg-security:digest]
+#   suggestions: true
+
+# Patch Tuesday (ADR-075): Microsoft's monthly release in one message, the Wednesday after.
+# patch_tuesday:
+#   channels: [tg-security:security-releases, discord-security-releases]
+#   hour: 9
+
+escalation:
+  resend_on_level_increase: true     # notified → updated → escalation as reply / thread
+  resend_on: [kev_added, exploit_published, epss_cross_threshold]
+
+# The general exploit feed (ADR-025): one post per CVE when its first public PoC appears.
+# My stack is always posted; other CVEs need one of: KEV, CVSS >= min_cvss, EPSS >= min_epss.
+# Remove this section to switch the feed off.
+exploits:
+  channels: [tg-security:exploits, discord-exploits]
+  min_cvss: 8.0
+  min_epss: 0.1
+  max_age_days: 365                  # older CVEs only when in KEV or in my stack
+  exclude_re: 'wordpress (?:plugin|theme)|\bplugin for wordpress\b|\bwp[- ]'
+  skip_forks: true
+  max_repos: 5                       # repositories listed per post
+  max_posts_per_cycle: 10
+  silent: true                       # no notification sound
+  followups: 5                       # later PoCs of a posted CVE: a reply under the post, at most 5 (0: off)
+  archive:                           # a .tar.gz of the exact commit; never extracted or run
+    enabled: false                   # true on the Linux server only: endpoint protection flags these
+    # dir: /var/lib/waldo/poc-archive   # default: <data dir>/poc-archive
+    max_mb: 25                       # bigger repositories: link only
+    total_gb: 5
+    keep_days: 90

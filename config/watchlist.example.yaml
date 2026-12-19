@@ -1,0 +1,306 @@
+# Waldo watchlist – WHAT WE RUN. One entry = one product.
+#
+# Draft built from the SecPulse STACK (31 products, 2026-11-23). Patterns are SecPulse's;
+# CPEs were added where the vendor:product pair is well known.
+# criticality / exposure are GUESSES – verify each item (marked "verify").
+#
+# Matching order: cpe (vendor:product) → purl → vendor/product text of the advisory (aliases)
+#                 → title / summary text (aliases) → version (deployed.version, phase 4).
+# category:    identity | service | os | network | tool | library | saas | desktop
+# criticality: crown_jewel | high | normal | low      exposure: internet | internal | desktop
+# aliases:     regex, case-insensitive, word boundaries recommended; exclude: regex that cancels a match.
+# vendors:     vendor names as advisories spell them; records that name another vendor are matched only
+#              by CPE / purl / their own product text, never by words in their title or summary (ADR-021).
+# rules.hot_re: RCE / auth-bypass class for this product → HIGH; rules.dependency_low: bundled library → LOW.
+# releases.notify: major | minor | patch | security (prereleases ignored by default).
+# channels:    optional per-item routing override, e.g. [discord-critical, tg-security:critical].
+# deployed.version: your version, by hand. Better, where the service tells it (ADR-042):
+#   deployed: { probe: { url: "https://jenkins.lan/login", header: X-Jenkins } }
+#   deployed: { probe: { url: "https://grafana.lan/api/health", json_path: version } }
+#   deployed: { probe: { url: "https://cloud.lan/status.php", json_path: versionstring } }
+# match.packages: exact package names in the Wazuh inventory that ARE this item (ADR-039), e.g.
+#   [docker-ce, docker-ce-cli]; when set, only these count. `waldo fleet versions` shows the mapping.
+# active: false – disable temporarily without deleting.
+
+defaults:
+  criticality: normal
+  exposure: internal
+
+items:
+  # ================= identity and remote access =================
+  - id: keycloak
+    name: Keycloak
+    category: identity
+    criticality: crown_jewel
+    exposure: internet                     # verify
+    match:
+      vendors: ["Red Hat", "Keycloak"]
+      cpe: ["keycloak:keycloak", "redhat:keycloak", "redhat:build_of_keycloak"]
+      purl: ["pkg:maven/org.keycloak/keycloak-services", "pkg:maven/org.keycloak/keycloak-core"]
+      aliases: ['\bkeycloak\b']
+    rules: { hot_re: 'remote code execution|\brce\b|authentication bypass|privilege escalation|account takeover' }
+    # deployed: { version: "26.x.y" }
+    releases: { github: keycloak/keycloak, notify: [major, minor, patch, security] }
+
+  - id: openvpn
+    name: OpenVPN
+    category: network
+    criticality: crown_jewel
+    exposure: internet                     # verify
+    match:
+      vendors: ["OpenVPN", "OpenVPN Inc."]
+      cpe: ["openvpn:openvpn", "openvpn:openvpn_access_server"]
+      aliases: ['\bopenvpn\b']
+    rules: { hot_re: 'remote code execution|\brce\b|authentication bypass' }
+    releases: { github: OpenVPN/openvpn, notify: [minor, patch, security] }
+
+  # ================= network and edge =================
+  - id: fortinet
+    name: Fortinet (FortiGate / FortiOS)
+    category: network
+    criticality: crown_jewel
+    exposure: internet                     # verify
+    match:
+      vendors: ["Fortinet"]
+      cpe: ["fortinet:fortios", "fortinet:fortigate", "fortinet:fortiproxy", "fortinet:fortimanager", "fortinet:fortianalyzer"]
+      aliases: ['\bfortinet\b', '\bfortigate\b', '\bfortios\b', '\bfortiguard\b']
+    rules: { hot_re: 'remote code execution|\brce\b|authentication bypass|heap.based buffer overflow|ssl-vpn' }
+
+  - id: cloudflare
+    name: Cloudflare
+    category: saas
+    match: { aliases: ['\bcloudflare\b'], vendors: ["Cloudflare"] }
+
+  - id: hetzner
+    name: Hetzner
+    category: saas
+    match: { aliases: ['\bhetzner\b'], vendors: ["Hetzner"] }
+
+  - id: aws
+    name: AWS
+    category: saas
+    match:
+      vendors: ["Amazon", "AWS", "Amazon Web Services"]
+      aliases: ['\baws\b', 'amazon web services', 'amazon ec2']
+      exclude: ['aws[-_ ]sdk', '\baws-cdk\b', '\baws-lc\b', 'openshift (?:service )?on aws', '\brosa\b']
+
+  - id: google-workspace
+    name: Google Workspace
+    category: saas
+    criticality: high
+    match: { aliases: ['google workspace', '\bgmail\b', 'google drive', 'google chat'], vendors: ["Google"] }
+
+  # ================= DevOps and collaboration =================
+  - id: gitlab
+    name: GitLab (self-managed)
+    category: service
+    criticality: high
+    exposure: internet                     # verify
+    match:
+      vendors: ["GitLab"]
+      cpe: ["gitlab:gitlab"]
+      aliases: ['\bgitlab\b']
+    rules: { hot_re: 'remote code execution|\brce\b|authentication bypass|account takeover|arbitrary file' }
+    releases:
+      web: { url: "https://about.gitlab.com/releases/categories/releases/", version_re: 'GitLab (?:Patch |Critical Patch )?Release:? (\d+\.\d+\.\d+)' }
+      notify: [major, minor, security]
+
+  - id: atlassian
+    name: Jira / Confluence (Data Center)
+    category: service
+    criticality: high
+    exposure: internet                     # verify
+    match:
+      vendors: ["Atlassian"]
+      cpe: ["atlassian:jira", "atlassian:jira_data_center", "atlassian:jira_software_data_center",
+            "atlassian:confluence_data_center", "atlassian:confluence_server"]
+      aliases: ['\bjira\b', '\bconfluence\b', '\batlassian\b']
+    rules: { dependency_low: true, hot_re: 'remote code execution|\brce\b|authentication bypass|broken access control|improper authori[sz]ation' }
+
+  - id: glpi
+    name: GLPI
+    category: service
+    match: { cpe: ["glpi-project:glpi"], aliases: ['\bglpi\b'], vendors: ["Teclib", "glpi-project", "GLPI"] }
+
+  - id: moodle
+    name: Moodle
+    category: service
+    match: { cpe: ["moodle:moodle"], aliases: ['\bmoodle\b'], vendors: ["Moodle"] }
+
+  - id: wordpress
+    name: WordPress core
+    category: service
+    match:
+      vendors: ["WordPress", "WordPress.org"]
+      cpe: ["wordpress:wordpress"]
+      # core only: plugins and themes are out of scope
+      aliases: ['\bwordpress wordpress\b', '\bwordpress core\b', '(?<![\w./-])wordpress\s+(?:versions?\b|before\b|prior\b|through\b|[56]\.\d)']
+
+  # ================= mail =================
+  - id: mail
+    name: Exim / Dovecot / SpamAssassin
+    category: service
+    exposure: internet                     # verify
+    match:
+      vendors: ["Exim", "Dovecot", "Apache", "Apache Software Foundation"]
+      cpe: ["exim:exim", "dovecot:dovecot", "apache:spamassassin"]
+      aliases: ['\bexim\b', '\bdovecot\b', '\bspamassassin\b']
+
+  # ================= security and IT tooling =================
+  - id: wazuh
+    name: Wazuh
+    category: tool
+    criticality: high
+    match: { cpe: ["wazuh:wazuh"], aliases: ['\bwazuh\b'], vendors: ["Wazuh"] }
+    releases: { github: wazuh/wazuh, notify: [major, minor, patch, security] }
+
+  - id: security-onion
+    name: Security Onion (Suricata, Zeek)
+    category: tool
+    match:
+      vendors: ["Security Onion Solutions", "OISF", "Zeek"]
+      cpe: ["oisf:suricata", "zeek:zeek"]
+      aliases: ['security onion', '\bsuricata\b', '\bzeek\b']
+    releases: { github: Security-Onion-Solutions/securityonion, notify: [major, minor, security] }
+
+  - id: dfir-iris
+    name: DFIR-IRIS
+    category: tool
+    match: { aliases: ['dfir-iris', 'iris-dfir', 'iris-web'], vendors: ["DFIR-IRIS"] }
+    releases: { github: dfir-iris/iris-web, notify: [major, minor, patch, security] }
+
+  - id: atera
+    name: Atera RMM
+    category: saas
+    criticality: high
+    match: { aliases: ['\batera\b'], vendors: ["Atera"] }
+
+  - id: threatdown
+    name: ThreatDown / Malwarebytes
+    category: tool
+    match: { aliases: ['\bthreatdown\b', '\bmalwarebytes\b'], vendors: ["Malwarebytes", "ThreatDown"] }
+
+  - id: uptime-kuma
+    name: Uptime Kuma
+    category: tool
+    match: { aliases: ['uptime[- ]kuma'], vendors: ["louislam", "Uptime Kuma"] }
+    releases: { github: louislam/uptime-kuma, notify: [major, minor, patch, security] }
+
+  # ================= operating systems and platform =================
+  - id: windows
+    name: Windows / Active Directory
+    category: os
+    criticality: high
+    match:
+      vendors: ["Microsoft"]
+      cpe: ["microsoft:windows_server_2019", "microsoft:windows_server_2022", "microsoft:windows_server_2025",
+            "microsoft:windows_10", "microsoft:windows_11"]
+      aliases: ['windows server', 'microsoft windows', '\bwindows 1[01]\b', 'active directory', '\bntlm\b',
+                '\bkerberos\b', 'remote desktop', 'group policy', 'windows smb']
+
+  - id: ubuntu-linux
+    name: Ubuntu
+    category: os
+    match:
+      vendors: ["Canonical", "GNU"]
+      cpe: ["canonical:ubuntu_linux", "gnu:glibc"]
+      aliases: ['\bubuntu\b', '\bglibc\b']
+    eol: ubuntu
+    eol_cycles: ["22.04", "24.04"]         # verify
+
+  # The kernel CNA publishes ~100+ CVEs a day; one by one they are not actionable. Low criticality
+  # caps them at LOW (digest, batched); KEV / exploited kernel flaws still go out at full level.
+  # Kernel updates are acted on through Ubuntu USN advisories (source: ubuntu-usn).
+  - id: linux-kernel
+    name: Linux kernel
+    category: os
+    criticality: low
+    batch: true
+    match:
+      vendors: ["Linux"]
+      cpe: ["linux:linux_kernel"]
+      aliases: ['linux kernel']
+
+  - id: macos
+    name: macOS
+    category: desktop
+    exposure: desktop
+    match: { cpe: ["apple:macos"], aliases: ['\bmacos\b'], vendors: ["Apple"] }
+
+  - id: chrome-edge
+    name: Chrome / Edge
+    category: desktop
+    exposure: desktop
+    batch: true                            # not exploited → one batched card per digest
+    match:
+      vendors: ["Google", "Microsoft"]
+      cpe: ["google:chrome", "microsoft:edge_chromium"]
+      aliases: ['google chrome', '\bchromium\b', 'microsoft edge']
+
+  - id: qnap
+    name: QNAP
+    category: network
+    match: { aliases: ['\bqnap\b'], vendors: ["QNAP", "QNAP Systems"] }
+
+  - id: synology
+    name: Synology
+    category: network
+    match: { aliases: ['\bsynology\b'], vendors: ["Synology"] }
+
+  # ================= servers, runtimes, libraries =================
+  - id: openssh-openssl
+    name: OpenSSH / OpenSSL
+    category: library
+    criticality: high
+    match:
+      vendors: ["OpenBSD", "OpenSSL", "OpenSSH"]
+      cpe: ["openbsd:openssh", "openssl:openssl"]
+      aliases: ['\bopenssh\b', '\bopenssl\b']
+
+  - id: nginx
+    name: nginx
+    category: service
+    exposure: internet                     # verify
+    match:
+      vendors: ["F5", "nginx", "F5 Networks"]
+      cpe: ["f5:nginx", "nginx:nginx", "f5:nginx_open_source"]
+      aliases: ['\bnginx\b']
+      exclude: ['nginx[- ]ui\b', 'nginx proxy manager', 'ingress-nginx']
+    releases: { github: nginx/nginx, notify: [minor, security] }
+
+  - id: apache-httpd
+    name: Apache HTTP Server
+    category: service
+    match: { cpe: ["apache:http_server"], aliases: ['apache http server', '\bapache httpd\b'], vendors: ["Apache", "Apache Software Foundation"] }
+
+  - id: tomcat
+    name: Apache Tomcat
+    category: service
+    match: { cpe: ["apache:tomcat"], aliases: ['apache tomcat'], vendors: ["Apache", "Apache Software Foundation"] }
+
+  - id: php
+    name: PHP (GLPI, Moodle)
+    category: library
+    match:
+      vendors: ["PHP", "PHP Group"]
+      cpe: ["php:php"]
+      # "php" alone is too generic: only the language itself
+      aliases: ['\bphp php\b', '(?<![\w./-])php\s+(?:versions?\b|[78]\.\d|before\b|prior\b|vulnerabilit|interpreter|runtime)', '\bphp-fpm\b']
+    eol: php
+    eol_cycles: ["8.2", "8.3"]             # verify
+
+  - id: nodejs
+    name: Node.js
+    category: library
+    match:
+      vendors: ["Node.js", "nodejs", "OpenJS Foundation"]
+      cpe: ["nodejs:node.js"]
+      aliases: ['\bnodejs node\.js\b', '(?<![\w./-])node\.js\s+(?:versions?\b|before\b|prior\b|through\b|v?\d{2}\.)']
+
+  - id: java
+    name: Java (JDK / JRE)
+    category: library
+    match:
+      vendors: ["Oracle"]
+      cpe: ["oracle:jdk", "oracle:jre", "oracle:java_se"]
+      aliases: ['oracle java se', '\bopenjdk\b', '\boracle (?:jdk|jre)\b', '\bjava se (?:embedded|\d)']

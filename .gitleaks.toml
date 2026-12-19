@@ -1,0 +1,7 @@
+# gitleaks settings for this repository: the default rules, minus the fake secrets the tests need.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fake secrets used by the tests"
+paths = ['''^tests/test_leaks\.py$''', '''^tests/fixtures/''', '''(^|/)__pycache__/''', '''^\.venv/''']

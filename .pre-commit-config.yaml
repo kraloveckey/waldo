@@ -1,0 +1,35 @@
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (no secrets in commits)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml -v
+        language: system
+        pass_filenames: false
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: no-em-dash
+        name: no em dash (use en dash)
+        entry: '\u2014'
+        language: pygrep
+        types: [text]
+      - id: waldo-config
+        name: validate example configs
+        entry: uv run waldo config validate --config-dir config --example --no-env
+        language: system
+        files: ^config/.*\.ya?ml$
+        pass_filenames: false
