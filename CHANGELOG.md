@@ -2,7 +2,26 @@
 
 Waldo follows [semantic versioning](https://semver.org). Decisions behind each change: docs/DECISIONS.md.
 
-## Unreleased
+## 0.1.0 – 2026-12-19
+
+First public release.
+
+- Security watch: CISA KEV, CVE records (cvelistV5), NVD, GitHub advisories, OSV, EPSS, ENISA EUVD,
+  VulnCheck KEV, CIRCL sightings, vendor / CERT / news feeds (RSS, Atom); PoCs (PoC-in-GitHub, GitHub
+  search), ready-made exploits (Metasploit, Exploit-DB, Nuclei) and links to Sigma detection rules.
+- Matching against a watchlist (CPE, purl, vendor and product text), deterministic levels from
+  `rules.yaml`, version verdicts from your installed versions.
+- Delivery: Telegram (forum topics, buttons, commands), Discord (bot with buttons and commands, or
+  webhooks), Google Chat, email as an HTML card; instant messages, digests, weekly report, Patch Tuesday
+  summary, management dashboard.
+- Release watch: GitHub, Docker Hub, web pages; security releases; end of life from endoflife.date.
+- Your environment, optional and private (ADR-055): Wazuh fleet view (read-only) with fixed versions
+  from OSV, version probes, SBOMs, passive internet exposure, leaked secrets on GitHub and GitLab.
+- Operations: `waldo doctor`, `waldo replay`, `waldo db stats | compact`, daily backups, launchd /
+  systemd service, Docker image tested in CI.
+
+### Changes during development
+
 
 - Metasploit, Exploit-DB and Nuclei sources: a ready-made exploit or detection template makes a
   threat "weaponized", so the matching rule and the fleet signal fire (ADR-058).
@@ -63,18 +82,3 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
 - `digest.links_per_group` shortens big products in chat only; the mail lists every CVE.
 - Tests: the CLI end to end (a day, the service lifecycle, the fleet) and every doctor check;
   431 tests, 87% coverage.
-
-## 0.1.0 – 2026-12-15
-
-First public release.
-
-- Security watch: CISA KEV, CVE records (cvelistV5), NVD, GitHub advisories, EPSS, vendor / CERT / news
-  feeds (RSS, Atom), PoC repositories (PoC-in-GitHub index and GitHub search), honeypot activity.
-- Matching against a watchlist (CPE, purl, vendor and product text), deterministic levels from
-  `rules.yaml`, version verdicts from your installed versions.
-- Delivery: Telegram (forum topics, buttons, commands), Discord, email; instant messages, digests in
-  parts, weekly report, management dashboard.
-- Release watch: GitHub, Docker Hub, web pages; end of life from endoflife.date.
-- Your environment, optional and private (ADR-055): Wazuh fleet view (read-only), version probes,
-  passive internet exposure, leaked secrets on GitHub and GitLab.
-- Operations: `waldo doctor`, daily backups, launchd / systemd service, Docker image.
