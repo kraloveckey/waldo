@@ -57,7 +57,11 @@ def _age(stamp: str | None, now: datetime) -> timedelta | None:
 
 
 def _days(delta: timedelta) -> str:
-    return f"{delta.days} days" if delta.days >= 1 else f"{int(delta.total_seconds() // 3600)} h"
+    if delta.days >= 1:
+        return f"{delta.days} days"
+    if delta >= timedelta(hours=1):
+        return f"{int(delta.total_seconds() // 3600)} h"
+    return f"{int(delta.total_seconds() // 60)} min"  # "0 h ago" hid a cycle 20 min late
 
 
 # ---------------------------------------------------------------- local

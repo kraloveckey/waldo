@@ -199,3 +199,11 @@ def test_leaks_settings(
 def test_service_state_parsing_and_drift_check() -> None:
     assert doctor.check_service_file(None) == []
     assert statuses(doctor.check_service_file(["config folder: x"])) == ["fail", "fail"]
+
+
+def test_ages_under_an_hour_show_minutes() -> None:
+    from datetime import timedelta
+
+    from waldo.doctor import _days
+
+    assert [_days(timedelta(minutes=m)) for m in (20, 90, 60 * 30)] == ["20 min", "1 h", "1 days"]
