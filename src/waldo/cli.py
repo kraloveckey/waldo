@@ -1678,6 +1678,7 @@ def db_stats(ctx: typer.Context) -> None:
     typer.echo(f"file          {_mb(info.file_bytes)} ({state.paths.db_file})")
     typer.echo(f"free pages    {_mb(info.free_bytes)} ({info.free_pages} of {info.pages})")
     typer.echo(f"events        {info.events}, {info.text_payloads} not compressed yet")
+    typer.echo(f"threats       {info.oversized} with oversized aliases (ADR-080)")
     for name, size in info.tables[:10]:
         typer.echo(f"  {name:28} {_mb(size)}")
     if info.worth_compacting:
@@ -1689,21 +1690,29 @@ def db_compact(
     ctx: typer.Context,
     yes: Annotated[bool, typer.Option("--yes", help="Do it; without it only say what would be done")] = False,
 ) -> None:
-    """Compress old payloads and return free pages to the disk (VACUUM). Waits for a running cycle."""
+    """Compress old payloads, repair oversized aliases (ADR-080) and return free pages to the disk
+    (VACUUM). Waits for a running cycle."""
     from waldo.store.maintenance import compact, stats
 
     state = _state(ctx)
     with closing(_open_db(state)) as conn:
         info = stats(conn, state.paths.db_file)
     typer.echo(
-        f"{_mb(info.file_bytes)} now; {info.text_payloads} payloads to compress, {_mb(info.free_bytes)} free"
+        f"{_mb(info.file_bytes)} now; {info.text_payloads} payloads to compress,"
+        f" {info.oversized} threats to repair, {_mb(info.free_bytes)} free"
     )
     if not yes:
         typer.echo("nothing changed: add --yes to compact (needs free disk about the size of the database)")
         return
+    config = _load_or_exit(state).bundle
+    assert config is not None
+    types = {s.id: s.type for s in config.sources.sources}
     with _locked(state), closing(_open_db(state)) as conn:
-        report = compact(conn, state.paths.db_file)
-    typer.echo(f"compressed {report.packed} payloads; {_mb(report.before)} → {_mb(report.after)}")
+        report = compact(conn, state.paths.db_file, source_types=types)
+    typer.echo(
+        f"compressed {report.packed} payloads, repaired {report.repaired} threats;"
+        f" {_mb(report.before)} → {_mb(report.after)}"
+    )
 
 
 @fleet_app.command("probe")

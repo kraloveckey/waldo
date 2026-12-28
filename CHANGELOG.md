@@ -2,6 +2,13 @@
 
 Waldo follows [semantic versioning](https://semver.org). Decisions behind each change: docs/DECISIONS.md.
 
+## Unreleased
+
+- Fix: a bulletin for many CVEs (an Ubuntu USN, a vendor advisory) gave every CVE it lists all the
+  others as aliases; the threats table grew with the square of the list (ADR-080).
+  `waldo db compact --yes` repairs a database written before; `waldo doctor` and `waldo db stats`
+  count the threats still to repair.
+
 ## 0.1.0 – 2026-12-19
 
 First public release.

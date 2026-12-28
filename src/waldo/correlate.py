@@ -155,6 +155,15 @@ def exploit_maturity(events: Iterable[Event]) -> ExploitMaturity:
     return level
 
 
+def own_ids(event: Event, key: str) -> set[str]:
+    """The identifiers an event gives threat ``key``. A bulletin for many CVEs (an Ubuntu USN, a vendor
+    advisory) names this CVE, not its siblings: they are other threats, not aliases (ADR-080)."""
+    cves = {i for i in event.ids if CVE_RE.match(i)}
+    if len(cves) > 1:
+        return {key} if key in cves else set()
+    return set(event.ids)
+
+
 def build_threat(key: str, events: list[Event], types: Mapping[str, str]) -> Threat:
     ordered = sorted(events, key=lambda e: (_rank(e, types), e.source_id))
     title = next((e.title for e in ordered if e.title and e.title != key), key)
@@ -177,7 +186,7 @@ def build_threat(key: str, events: list[Event], types: Mapping[str, str]) -> Thr
 
     return Threat(
         key=key,
-        aliases=sorted({i for e in events for i in e.ids} | {key}),
+        aliases=sorted({i for e in events for i in own_ids(e, key)} | {key}),
         title=title,
         summary=summary,
         published_at=min(published) if published else None,
@@ -281,3 +290,36 @@ def correlate(
         raise
     log.info("correlated", events=len(pending), threats=len(live), changed=len(changed))
     return changed
+
+
+# a threat rarely has more than a handful of identifiers (CVE, GHSA, a vendor ID, a USN); far more
+# means aliases written before ADR-080
+ALIAS_LIMIT = 40
+REPAIR_BATCH = 200
+
+
+def oversized(conn: sqlite3.Connection) -> int:
+    """Threats whose aliases still carry the siblings of a many-CVE bulletin (ADR-080)."""
+    row = conn.execute("SELECT count(*) FROM threats WHERE json_array_length(aliases) > ?", (ALIAS_LIMIT,))
+    return int(row.fetchone()[0])
+
+
+def repair_aliases(
+    conn: sqlite3.Connection, source_types: Mapping[str, str], now: datetime | None = None
+) -> int:
+    """Rebuild the threats with oversized aliases, ``REPAIR_BATCH`` per transaction. Returns how many."""
+    stamp = (now or datetime.now(UTC)).isoformat()
+    keys = [
+        r[0]
+        for r in conn.execute("SELECT key FROM threats WHERE json_array_length(aliases) > ?", (ALIAS_LIMIT,))
+    ]
+    for start in range(0, len(keys), REPAIR_BATCH):
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for key in keys[start : start + REPAIR_BATCH]:
+                _rebuild(conn, key, source_types, stamp)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    return len(keys)

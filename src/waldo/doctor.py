@@ -110,6 +110,8 @@ def check_database(conn: sqlite3.Connection, db: Path) -> list[Check]:
     parts = []
     if info.text_payloads:
         parts.append(f"{info.text_payloads} payloads not compressed")
+    if info.oversized:
+        parts.append(f"{info.oversized} threats with oversized aliases")
     if info.free_bytes:
         parts.append(f"{info.free_bytes / 2**20:.0f} MB free pages")
     return [Check("storage", "warn", f"{', '.join(parts)}: waldo db compact --yes")]

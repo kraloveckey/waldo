@@ -78,3 +78,35 @@ def test_prune_keeps_recent_rows_and_last_cycle(conn: sqlite3.Connection) -> Non
     assert conn.execute("SELECT value FROM meta WHERE key = ?", (PRUNE_KEY,)).fetchone()[0] == NOW.isoformat()
     assert prune(conn, 180, NOW + timedelta(hours=3)) is None  # once a day
     assert prune(conn, 0, NOW + timedelta(days=3)) is None  # 0 keeps everything
+
+
+def test_a_many_cve_bulletin_gives_no_sibling_aliases(conn: sqlite3.Connection, db: Path) -> None:
+    """An Ubuntu USN lists many CVEs: each one is its own threat with its own aliases (ADR-080)."""
+    from waldo.core.models import Event
+    from waldo.correlate import ALIAS_LIMIT, correlate, own_ids, repair_aliases
+
+    cves = [f"CVE-2026-{100000 + n}" for n in range(ALIAS_LIMIT + 5)]
+    usn = Event(source_id="ubuntu-usn", guid="u1", kind="advisory", ids=[*cves, "USN-9999-1"], title="PHP")
+    record = Event(source_id="cvelist", guid="c1", kind="vuln", ids=[cves[0], "GHSA-aaaa-bbbb-cccc"],
+                   title="Mysqlnd over-read")  # fmt: skip
+    assert own_ids(usn, cves[0]) == {cves[0]} and own_ids(usn, "CVE-1999-0001") == set()
+    for n, event in enumerate([usn, record]):
+        conn.execute(
+            "INSERT INTO events (id, source_id, kind, title, collected_at, content_hash, payload)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (f"e{n}", event.source_id, event.kind, event.title, NOW.isoformat(), f"h{n}",
+             pack(event.model_dump_json())),
+        )  # fmt: skip
+    types = {"ubuntu-usn": "rss", "cvelist": "cvelist"}
+    correlate(conn, types, NOW)
+    aliases = json.loads(conn.execute("SELECT aliases FROM threats WHERE key = ?", (cves[0],)).fetchone()[0])
+    assert aliases == [cves[0], "GHSA-aaaa-bbbb-cccc"]
+    assert conn.execute("SELECT count(*) FROM threats").fetchone()[0] == len(cves)
+    # a row written before the fix is repaired by compact
+    conn.execute("UPDATE threats SET aliases = ? WHERE key = ?", (json.dumps(cves), cves[1]))
+    assert stats(conn, db).oversized == 1
+    assert repair_aliases(conn, types, NOW) == 1
+    assert json.loads(
+        conn.execute("SELECT aliases FROM threats WHERE key = ?", (cves[1],)).fetchone()[0]
+    ) == [cves[1]]
+    assert stats(conn, db).oversized == 0

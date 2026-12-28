@@ -15,10 +15,12 @@ while, so it runs only from ``waldo db compact``.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from waldo.correlate import oversized, repair_aliases
 from waldo.store.blob import pack
 
 PRUNE_KEY = "storage.pruned"
@@ -36,6 +38,7 @@ class Stats:
     free_pages: int
     events: int
     text_payloads: int  # not compressed yet
+    oversized: int = 0  # threats with aliases from before ADR-080
     tables: list[tuple[str, int]] = field(default_factory=list)  # (name, bytes), largest first
 
     @property
@@ -45,7 +48,7 @@ class Stats:
     @property
     def worth_compacting(self) -> bool:
         free = self.free_bytes >= FREE_MIN_BYTES and self.free_pages >= self.pages * FREE_SHARE
-        return free or self.text_payloads > 0
+        return free or self.text_payloads > 0 or self.oversized > 0
 
 
 def file_bytes(db: Path) -> int:
@@ -76,6 +79,7 @@ def stats(conn: sqlite3.Connection, db: Path) -> Stats:
             conn.execute("SELECT count(*) FROM events WHERE typeof(payload) = 'text'").fetchone()[0]
         ),
         tables=_tables(conn),
+        oversized=oversized(conn),
     )
 
 
@@ -112,6 +116,7 @@ class CompactReport:
     before: int
     after: int
     packed: int
+    repaired: int = 0
 
 
 def pack_payloads(conn: sqlite3.Connection, batch: int = BATCH) -> int:
@@ -133,9 +138,13 @@ def pack_payloads(conn: sqlite3.Connection, batch: int = BATCH) -> int:
         done += len(rows)
 
 
-def compact(conn: sqlite3.Connection, db: Path, batch: int = BATCH) -> CompactReport:
+def compact(
+    conn: sqlite3.Connection, db: Path, batch: int = BATCH, source_types: Mapping[str, str] | None = None
+) -> CompactReport:
+    """Compress text payloads, rebuild threats with oversized aliases (ADR-080), then VACUUM."""
     before = file_bytes(db)
     packed = pack_payloads(conn, batch)
+    repaired = repair_aliases(conn, source_types or {})
     conn.execute("VACUUM")
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    return CompactReport(before=before, after=file_bytes(db), packed=packed)
+    return CompactReport(before=before, after=file_bytes(db), packed=packed, repaired=repaired)

@@ -1363,3 +1363,18 @@ buttons needs a Google Cloud project and a public endpoint; an incoming webhook 
 - `waldo doctor` checks only the shape of the URL: Chat has no read-only call for a webhook.
   `waldo test-notify` sends a sample.
 
+## ADR-080: A bulletin for many CVEs does not make them aliases
+
+**Date:** 2026-12-28 · **Status:** accepted
+
+**Context.** An Ubuntu USN or a vendor advisory lists many CVEs; for the kernel, hundreds. The
+correlator already links such an event to each CVE as its own threat (`targets_for`), but the threat's
+aliases were the union of every identifier of every event, so each listed CVE carried all its siblings.
+In a week the threats table grew from 60 MB to 790 MB, every rebuild of such a threat got slower, and
+`waldo explain` showed unrelated CVEs as aliases.
+
+**Decision.** An event with more than one CVE gives a threat only that threat's CVE (`own_ids`); an
+event with one CVE still gives all its identifiers (GHSA, vendor ID, USN). Threats written before keep
+their aliases until rebuilt: `waldo db compact --yes` rebuilds every threat with more than 40 aliases
+(`repair_aliases`, 200 per transaction) before VACUUM; `waldo doctor` warns while any is left.
+
