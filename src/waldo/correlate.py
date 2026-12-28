@@ -292,26 +292,28 @@ def correlate(
     return changed
 
 
-# a threat rarely has more than a handful of identifiers (CVE, GHSA, a vendor ID, a USN); far more
-# means aliases written before ADR-080
-ALIAS_LIMIT = 40
+# after ADR-080 a threat names one CVE, two or three when single-CVE records sharing a GHSA or vendor
+# ID merged them; more is a sibling list from a many-CVE bulletin written before the fix
+CVE_LIMIT = 3
 REPAIR_BATCH = 200
+_TOO_MANY_CVES = "(SELECT count(*) FROM json_each(threats.aliases) WHERE value LIKE 'CVE-%') > ?"
 
 
 def oversized(conn: sqlite3.Connection) -> int:
     """Threats whose aliases still carry the siblings of a many-CVE bulletin (ADR-080)."""
-    row = conn.execute("SELECT count(*) FROM threats WHERE json_array_length(aliases) > ?", (ALIAS_LIMIT,))
+    row = conn.execute(f"SELECT count(*) FROM threats WHERE {_TOO_MANY_CVES}", (CVE_LIMIT,))  # noqa: S608
     return int(row.fetchone()[0])
 
 
 def repair_aliases(
     conn: sqlite3.Connection, source_types: Mapping[str, str], now: datetime | None = None
 ) -> int:
-    """Rebuild the threats with oversized aliases, ``REPAIR_BATCH`` per transaction. Returns how many."""
+    """Rebuild the threats whose aliases name more than ``CVE_LIMIT`` CVEs, ``REPAIR_BATCH`` per
+    transaction. Returns how many."""
     stamp = (now or datetime.now(UTC)).isoformat()
     keys = [
         r[0]
-        for r in conn.execute("SELECT key FROM threats WHERE json_array_length(aliases) > ?", (ALIAS_LIMIT,))
+        for r in conn.execute(f"SELECT key FROM threats WHERE {_TOO_MANY_CVES}", (CVE_LIMIT,))  # noqa: S608
     ]
     for start in range(0, len(keys), REPAIR_BATCH):
         conn.execute("BEGIN IMMEDIATE")

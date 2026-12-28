@@ -1375,6 +1375,7 @@ In a week the threats table grew from 60 MB to 790 MB, every rebuild of such a t
 
 **Decision.** An event with more than one CVE gives a threat only that threat's CVE (`own_ids`); an
 event with one CVE still gives all its identifiers (GHSA, vendor ID, USN). Threats written before keep
-their aliases until rebuilt: `waldo db compact --yes` rebuilds every threat with more than 40 aliases
+their aliases until rebuilt: `waldo db compact --yes` rebuilds every threat whose aliases name more than three CVEs (a merge of single-CVE records
+sharing a GHSA or vendor ID gives two or three)
 (`repair_aliases`, 200 per transaction) before VACUUM; `waldo doctor` warns while any is left.
 

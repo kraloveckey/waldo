@@ -7,7 +7,7 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
 - Fix: a bulletin for many CVEs (an Ubuntu USN, a vendor advisory) gave every CVE it lists all the
   others as aliases; the threats table grew with the square of the list (ADR-080).
   `waldo db compact --yes` repairs a database written before; `waldo doctor` and `waldo db stats`
-  count the threats still to repair.
+  count the threats still to repair: those naming more than three CVEs.
 - `waldo doctor` shows a late cycle in minutes: "last cycle 0 h ago" in red hid a 20-minute delay.
 
 ## 0.1.0 – 2026-12-19

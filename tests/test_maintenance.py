@@ -83,9 +83,9 @@ def test_prune_keeps_recent_rows_and_last_cycle(conn: sqlite3.Connection) -> Non
 def test_a_many_cve_bulletin_gives_no_sibling_aliases(conn: sqlite3.Connection, db: Path) -> None:
     """An Ubuntu USN lists many CVEs: each one is its own threat with its own aliases (ADR-080)."""
     from waldo.core.models import Event
-    from waldo.correlate import ALIAS_LIMIT, correlate, own_ids, repair_aliases
+    from waldo.correlate import CVE_LIMIT, correlate, own_ids, repair_aliases
 
-    cves = [f"CVE-2026-{100000 + n}" for n in range(ALIAS_LIMIT + 5)]
+    cves = [f"CVE-2026-{100000 + n}" for n in range(CVE_LIMIT + 5)]
     usn = Event(source_id="ubuntu-usn", guid="u1", kind="advisory", ids=[*cves, "USN-9999-1"], title="PHP")
     record = Event(source_id="cvelist", guid="c1", kind="vuln", ids=[cves[0], "GHSA-aaaa-bbbb-cccc"],
                    title="Mysqlnd over-read")  # fmt: skip
@@ -103,7 +103,8 @@ def test_a_many_cve_bulletin_gives_no_sibling_aliases(conn: sqlite3.Connection, 
     assert aliases == [cves[0], "GHSA-aaaa-bbbb-cccc"]
     assert conn.execute("SELECT count(*) FROM threats").fetchone()[0] == len(cves)
     # a row written before the fix is repaired by compact
-    conn.execute("UPDATE threats SET aliases = ? WHERE key = ?", (json.dumps(cves), cves[1]))
+    conn.execute("UPDATE threats SET aliases = ? WHERE key = ?", (json.dumps(cves[: CVE_LIMIT + 1]), cves[1]))
+    conn.execute("UPDATE threats SET aliases = ? WHERE key = ?", (json.dumps(cves[:CVE_LIMIT]), cves[2]))
     assert stats(conn, db).oversized == 1
     assert repair_aliases(conn, types, NOW) == 1
     assert json.loads(
