@@ -572,7 +572,12 @@ def collect(
 
 
 @app.command("process")
-def process_cmd(ctx: typer.Context) -> None:
+def process_cmd(
+    ctx: typer.Context,
+    rematch: Annotated[
+        bool, typer.Option("--rematch", help="Match every threat again, as after a watchlist edit")
+    ] = False,
+) -> None:
     """Correlate, match and score stored events again (no network). Use after editing the watchlist."""
     from waldo.pipeline import process
 
@@ -580,7 +585,7 @@ def process_cmd(ctx: typer.Context) -> None:
     result = _load_or_exit(state)
     assert result.bundle is not None
     with _locked(state), closing(_open_db(state)) as conn:
-        processed = process(conn, result.bundle)
+        processed = process(conn, result.bundle, force_rematch=rematch)
     typer.echo(f"processed: {processed.summary}")
 
 

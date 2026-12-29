@@ -1390,4 +1390,5 @@ stayed open for ever: in `waldo findings`, `/open`, the weekly report and the da
 **Decision.** On scoring, a sent finding (`notified`, `updated`) whose watch item no longer matches the
 threat is closed: state `acked`, `acked_by` = "waldo: no longer matches". It keeps its history and its
 notifications; an unsent one is still deleted. Acked or muted findings are left as they are.
+Re-matching runs after every watchlist edit; `waldo process --rematch` runs it on request.
 

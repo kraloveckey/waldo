@@ -415,8 +415,8 @@ def test_a_sent_finding_whose_match_disappeared_is_closed(
         "INSERT INTO findings (threat_key, watch_id, domain, level, reasons, state, created_at, updated_at,"
         " origin) VALUES ('CVE-2026-0030', 'fortinet', 'security', 3, '[]', 'new', '', '', 'live')"
     )
-    conn.execute("UPDATE threats SET matched_at = NULL")
-    process(conn, bundle, now=NOW)
+    result = process(conn, bundle, force_rematch=True, now=NOW)
+    assert result.origin == "rematch"
     rows = {r[0]: (r[1], r[2]) for r in conn.execute(
         "SELECT watch_id, state, acked_by FROM findings WHERE threat_key = 'CVE-2026-0030'"
     )}  # fmt: skip

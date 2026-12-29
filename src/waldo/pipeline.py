@@ -68,8 +68,15 @@ class ProcessResult:
 
 
 def process(
-    conn: sqlite3.Connection, config: ConfigBundle, *, force_seed: bool = False, now: datetime | None = None
+    conn: sqlite3.Connection,
+    config: ConfigBundle,
+    *,
+    force_seed: bool = False,
+    force_rematch: bool = False,
+    now: datetime | None = None,
 ) -> ProcessResult:
+    """Correlate, match and score. ``force_rematch``: match every threat again, as after a watchlist
+    edit (origin ``rematch``: new findings are not sent as news)."""
     now = now or datetime.now(UTC)
     types = {s.id: s.type for s in config.sources.sources}
     first = get_meta(conn, "seeded_at") is None
@@ -80,6 +87,9 @@ def process(
         else []
     )
     rematch = invalidate_on_watchlist_change(conn, config.watchlist)
+    if force_rematch:
+        conn.execute("UPDATE threats SET matched_at = NULL")
+        rematch = True
     changed = correlate(conn, types, now)
     matched = match_pending(conn, config.watchlist, now)
     rescore = take_rescore(conn)  # enrichment (EPSS) moved these threats without new events

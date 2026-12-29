@@ -10,6 +10,7 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
   count the threats still to repair: those naming more than three CVEs.
 - A sent finding whose match disappeared (a wrong match fixed, an item removed from the watchlist)
   is closed (`acked`, by "waldo: no longer matches"), so it leaves the open lists (ADR-081).
+  `waldo process --rematch` matches every threat again without a watchlist edit.
 - `waldo doctor` shows a late cycle in minutes: "last cycle 0 h ago" in red hid a 20-minute delay.
 
 ## 0.1.0 – 2026-12-19
