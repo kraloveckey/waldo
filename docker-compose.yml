@@ -20,7 +20,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-      - /home/waldo
+      - /home/waldo:uid=10001,gid=10001,mode=0700
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

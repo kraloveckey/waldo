@@ -47,7 +47,17 @@ class Spec:
         return out
 
 
+CONTAINER_ENV = "WALDO_CONTAINER"  # set by the Docker image (ADR-082)
+
+
+def in_container() -> bool:
+    """Running in the Waldo image: docker compose, not launchd or systemd, keeps the service up."""
+    return bool(os.environ.get(CONTAINER_ENV))
+
+
 def kind_for_platform(system: str | None = None) -> Kind:
+    if in_container():
+        raise RuntimeError("Waldo runs in a container: docker compose starts and stops it")
     system = system or platform.system()
     if system == "Darwin":
         return "launchd"

@@ -166,8 +166,10 @@ def service_state(kind: str, text: str) -> tuple[str | None, int | None]:
 def check_service(run: Callable[[list[str]], tuple[int, str]] | None = None) -> list[Check]:
     """Loaded is not enough: a service that exits at start is loaded too and launchd retries it
     forever (ADR-059). Running, or the exit code it keeps failing with."""
-    from waldo.service import kind_for_platform, status_command
+    from waldo.service import in_container, kind_for_platform, status_command
 
+    if in_container():
+        return [Check("service", "ok", "runs in a container: docker compose keeps it up")]
     try:
         kind = kind_for_platform()
         command = status_command(kind)

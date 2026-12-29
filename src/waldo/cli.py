@@ -1036,7 +1036,10 @@ def _service_drift(state: State) -> list[str] | None:
     except RuntimeError:
         return None
     path = service.unit_path(kind)
-    args = service.installed_args(kind, path) if path.exists() else None
+    try:
+        args = service.installed_args(kind, path) if path.exists() else None
+    except OSError:  # an unreadable home: no service file to compare with
+        return None
     if args is None:
         return None
     spec = service.Spec(executable, state.paths.config_dir.resolve(), state.paths.data_dir.resolve(),

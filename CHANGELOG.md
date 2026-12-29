@@ -9,6 +9,8 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
   `WALDO_CONFIG`, `WALDO_ENV_FILE`, `WALDO_DATA`; `deploy/docker-compose.override.example.yml` adds
   SSH for the Wazuh tunnel (`WALDO_SSH_CONFIG`, the Mac's ssh agent); deploy/README.md section 1
   covers moving a database in and out and running one Waldo at a time.
+  In the container `waldo doctor` reports the service as run by compose (`WALDO_CONTAINER`), and the
+  home tmpfs belongs to the waldo user.
 - Fix: a bulletin for many CVEs (an Ubuntu USN, a vendor advisory) gave every CVE it lists all the
   others as aliases; the threats table grew with the square of the list (ADR-080).
   `waldo db compact --yes` repairs a database written before; `waldo doctor` and `waldo db stats`

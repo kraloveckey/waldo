@@ -41,6 +41,7 @@ RUN useradd --system --uid 10001 --create-home --home-dir /home/waldo --shell /u
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
     HOME=/home/waldo \
+    WALDO_CONTAINER=1 \
     WALDO_CONFIG_DIR=/config \
     WALDO_DATA_DIR=/data \
     PYTHONDONTWRITEBYTECODE=1 \

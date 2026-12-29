@@ -207,3 +207,16 @@ def test_ages_under_an_hour_show_minutes() -> None:
     from waldo.doctor import _days
 
     assert [_days(timedelta(minutes=m)) for m in (20, 90, 60 * 30)] == ["20 min", "1 h", "1 days"]
+
+
+def test_in_the_container_compose_runs_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The image sets WALDO_CONTAINER: no launchd or systemd to look for there (ADR-082)."""
+    from waldo import service
+    from waldo.doctor import check_service
+
+    monkeypatch.setenv("WALDO_CONTAINER", "1")
+    assert check_service(run=lambda _cmd: (1, "")) == [
+        doctor.Check("service", "ok", "runs in a container: docker compose keeps it up")
+    ]
+    with pytest.raises(RuntimeError, match="container"):
+        service.kind_for_platform("Linux")
