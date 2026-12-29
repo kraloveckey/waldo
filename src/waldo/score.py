@@ -27,6 +27,7 @@ from waldo.versions import item_verdict
 log = get_logger(__name__)
 
 NO_WATCH = ""  # watch_id of findings for threats that match nothing
+CLOSED_BY = "waldo: no longer matches"  # acked_by of a sent finding whose match disappeared
 Origin = Literal["live", "rematch", "seed"]
 
 # Text signals (borrowed from SecPulse): a source says the flaw is exploited, or it is a bundled library.
@@ -201,12 +202,22 @@ def score(
                 (m["watch_id"], items.get(m["watch_id"]), m["version_verdict"], m["how"]) for m in matches
             ] or [(NO_WATCH, None, "unknown", None)]
             seen = {t[0] for t in targets}
-            # a match that disappeared (watchlist edit) leaves a finding without a match: drop it if unsent
+            # a match that disappeared (watchlist edit, a wrong match fixed) leaves a finding without
+            # a match: drop it if unsent, close it if sent, so it leaves the open lists (ADR-081)
             stale = conn.execute(
-                "SELECT watch_id FROM findings WHERE threat_key = ? AND domain = 'security'", (key,)
+                "SELECT watch_id, state FROM findings WHERE threat_key = ? AND domain = 'security'", (key,)
             ).fetchall()
-            for (watch_id,) in stale:
-                if watch_id not in seen:
+            for watch_id, state in stale:
+                if watch_id in seen:
+                    continue
+                if state in ("notified", "updated"):
+                    conn.execute(
+                        "UPDATE findings SET state = 'acked', acked_at = ?, acked_by = ?, updated_at = ?"
+                        " WHERE threat_key = ? AND watch_id = ? AND domain = 'security'",
+                        (stamp, CLOSED_BY, stamp, key, watch_id),
+                    )
+                    counts["dropped"] += 1
+                else:
                     counts[_upsert(conn, key, watch_id, Verdict(Level.DROP), origin, stamp)] += 1
             events: list[Event] | None = None
             for watch_id, item, version_verdict, how in targets:

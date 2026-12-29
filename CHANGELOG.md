@@ -8,6 +8,8 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
   others as aliases; the threats table grew with the square of the list (ADR-080).
   `waldo db compact --yes` repairs a database written before; `waldo doctor` and `waldo db stats`
   count the threats still to repair: those naming more than three CVEs.
+- A sent finding whose match disappeared (a wrong match fixed, an item removed from the watchlist)
+  is closed (`acked`, by "waldo: no longer matches"), so it leaves the open lists (ADR-081).
 - `waldo doctor` shows a late cycle in minutes: "last cycle 0 h ago" in red hid a 20-minute delay.
 
 ## 0.1.0 – 2026-12-19

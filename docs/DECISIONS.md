@@ -1379,3 +1379,15 @@ their aliases until rebuilt: `waldo db compact --yes` rebuilds every threat whos
 sharing a GHSA or vendor ID gives two or three)
 (`repair_aliases`, 200 per transaction) before VACUUM; `waldo doctor` warns while any is left.
 
+## ADR-081: A sent finding without a match is closed
+
+**Date:** 2026-12-28 · **Status:** accepted
+
+**Context.** When a match disappears on re-matching (an item removed from the watchlist, a wrong match
+fixed such as the sibling aliases of ADR-080), scoring dropped the finding only while unsent. A sent one
+stayed open for ever: in `waldo findings`, `/open`, the weekly report and the dashboard.
+
+**Decision.** On scoring, a sent finding (`notified`, `updated`) whose watch item no longer matches the
+threat is closed: state `acked`, `acked_by` = "waldo: no longer matches". It keeps its history and its
+notifications; an unsent one is still deleted. Acked or muted findings are left as they are.
+

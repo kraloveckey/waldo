@@ -393,3 +393,31 @@ def test_queued_key_of_a_merged_threat_is_followed(tmp_path: Path) -> None:
     conn.execute("INSERT INTO threat_ids (ident, threat_key) VALUES ('GHSA-aaaa-bbbb-cccc', 'CVE-2026-1')")
     keys = ["GHSA-aaaa-bbbb-cccc", "CVE-2026-1", "GONE-1"]
     assert current_keys(conn, keys) == ["CVE-2026-1"]
+
+
+def test_a_sent_finding_whose_match_disappeared_is_closed(
+    conn: sqlite3.Connection, bundle: ConfigBundle
+) -> None:
+    """A wrong match fixed later (ADR-080) must not leave its sent finding open for ever (ADR-081)."""
+    from waldo.score import CLOSED_BY
+
+    process(conn, bundle, now=NOW)
+    store(conn, kev_event("CVE-2026-0030", "Atlassian", "Confluence Data Center"))
+    process(conn, bundle, now=NOW)
+    conn.execute("UPDATE findings SET state = 'notified', notified_level = level")
+    # the same threat, now also listed for an item it never concerned: a sent finding with no match
+    conn.execute(
+        "INSERT INTO findings (threat_key, watch_id, domain, level, reasons, state, notified_level,"
+        " created_at, updated_at, origin) SELECT threat_key, 'gitlab', domain, level, reasons, 'notified',"
+        " level, created_at, updated_at, origin FROM findings WHERE threat_key = 'CVE-2026-0030'"
+    )
+    conn.execute(
+        "INSERT INTO findings (threat_key, watch_id, domain, level, reasons, state, created_at, updated_at,"
+        " origin) VALUES ('CVE-2026-0030', 'fortinet', 'security', 3, '[]', 'new', '', '', 'live')"
+    )
+    conn.execute("UPDATE threats SET matched_at = NULL")
+    process(conn, bundle, now=NOW)
+    rows = {r[0]: (r[1], r[2]) for r in conn.execute(
+        "SELECT watch_id, state, acked_by FROM findings WHERE threat_key = 'CVE-2026-0030'"
+    )}  # fmt: skip
+    assert rows == {"atlassian": ("notified", None), "gitlab": ("acked", CLOSED_BY)}  # the unsent one is gone
