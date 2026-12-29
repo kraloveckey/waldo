@@ -1392,3 +1392,22 @@ threat is closed: state `acked`, `acked_by` = "waldo: no longer matches". It kee
 notifications; an unsent one is still deleted. Acked or muted findings are left as they are.
 Re-matching runs after every watchlist edit; `waldo process --rematch` runs it on request.
 
+## ADR-082: Docker for an existing setup, no registry image
+
+**Date:** 2026-12-29 · **Status:** accepted
+
+**Context.** The image built and passed a smoke test, but a real setup could not move into it: no ssh
+for the Wazuh tunnel, no gitleaks or git for leaked secrets, compose fixed to `./config` and `./.env`,
+and nothing said how to bring the database along or that two instances must not run at once.
+
+**Decision.**
+- The image installs `openssh-client`, `git` and `gitleaks` (pinned version, verified against the
+  release's checksum file), and its user has a passwd entry and a home (a tmpfs under compose).
+- Compose takes the config folder, env file and data from `WALDO_CONFIG`, `WALDO_ENV_FILE` and
+  `WALDO_DATA`, with the old paths as defaults.
+- SSH goes through an override file: a folder of its own with only the tunnel's Host block and its
+  known_hosts, passed with `WALDO_SSH_CONFIG` (`ssh -F` does not check the file's owner, unlike
+  `~/.ssh/config`), and the Mac's ssh agent from Docker Desktop, so no key enters the container.
+- The database moves in and out through `waldo backup --now`; one Waldo runs at a time.
+- No image is published to a registry; it is built from the repository (owner's decision).
+

@@ -9,10 +9,14 @@ to run and keeps the connection up all day; instead the Wazuh source opens
   keychain with ``UseKeychain yes``). A failed login is an error, never a hanging prompt.
 * If the local port already answers (a tunnel opened by hand), that one is used and left alone.
 * Fixed arguments, no shell; the host is checked to be a plain name, never an option.
+* ``WALDO_SSH_CONFIG`` names another ssh config file (``ssh -F``), for a container where your
+  ``~/.ssh`` is not mounted (ADR-082). ssh checks the owner of ``~/.ssh/config`` but not of a file
+  given with ``-F``, so a bind-mounted file owned by your own user works.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import socket
 import subprocess
@@ -32,6 +36,7 @@ log = get_logger(__name__)
 HOST_RE = re.compile(r"^[A-Za-z0-9_.@][A-Za-z0-9_.@-]*$")
 REMOTE_RE = re.compile(r"^[A-Za-z0-9_.-]+:\d{1,5}$")
 READY_S = 20.0
+SSH_CONFIG_ENV = "WALDO_SSH_CONFIG"
 
 
 def port_open(port: int, host: str = "127.0.0.1") -> bool:
@@ -47,8 +52,9 @@ def ssh_command(host: str, local_port: int, remote: str) -> list[str]:
         raise ValueError(f"tunnel.ssh_host must be a Host name from ~/.ssh/config, not {host!r}")
     if not REMOTE_RE.match(remote):
         raise ValueError(f"tunnel.remote must be host:port, not {remote!r}")
+    config = os.environ.get(SSH_CONFIG_ENV)
     return [
-        "ssh", "-N", "-T",
+        "ssh", *(["-F", config] if config else []), "-N", "-T",
         "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=10",
         "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2",
         "-L", f"127.0.0.1:{local_port}:{remote}",

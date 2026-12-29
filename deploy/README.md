@@ -11,7 +11,7 @@ Supported targets, same code and config (ADR-009, ADR-032). Pick one.
 
 | Target | Config | Data | Secrets |
 |---|---|---|---|
-| Docker (Linux or Mac) | `./config` → `/config` (read-only) | volume `waldo-data` → `/data` | `.env` |
+| Docker (Linux or Mac) | `$WALDO_CONFIG` (`./config`) → `/config`, read-only | `$WALDO_DATA` (volume `waldo-data`) → `/data` | `$WALDO_ENV_FILE` (`.env`) |
 | Linux native (systemd) | `/etc/waldo/` | `/var/lib/waldo/` | `/etc/waldo/waldo.env` |
 | macOS native (launchd) | `~/Library/Application Support/waldo/` | same directory | `.../waldo/waldo.env` |
 
@@ -55,8 +55,17 @@ uv run waldo service uninstall --unload   # remove; the file is kept as .bak
 
 ## 1. Docker
 
+The image has Waldo, `ssh` (Wazuh tunnel), `git` and `gitleaks` (leaked secrets); not `syft`
+(SBOMs: mount the SBOM files instead). It runs as UID 10001 with a read-only root filesystem, no
+capabilities and `no-new-privileges`; only `/data`, `/tmp` and the home are writable (ADR-082).
+
+**Run one Waldo at a time.** Two would send every message twice, and Telegram lets only one bot
+poll. Stop the native service before `docker compose up`, and the container before going back.
+
+### A new setup
+
 ```sh
-cp .env.example .env && chmod 600 .env
+cp .env.example .env && chmod 600 .env       # then fill in
 docker compose build
 docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/config:/config" waldo config init
 docker compose run --rm waldo config validate
@@ -64,8 +73,47 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The container runs as UID 10001 with a read-only root filesystem, no capabilities and
-`no-new-privileges`. Only `/data` (named volume) and `/tmp` (tmpfs) are writable.
+### Your existing config and database (e.g. moving from `waldo service` on a Mac)
+
+The config folder and the env file stay where they are; compose reads them through three variables:
+
+```sh
+export WALDO_CONFIG="$HOME/.config/waldo" WALDO_ENV_FILE="$HOME/.config/waldo/.env"
+docker compose build
+docker compose run --rm waldo config validate
+docker compose run --rm waldo doctor
+```
+
+`doctor` in the container checks the tokens, channels and the Wazuh tunnel without sending anything;
+its service check does not apply there. To switch, bring the database along from a fresh backup:
+
+```sh
+waldo service stop
+waldo backup --now
+docker compose run --rm -v "$HOME/Library/Application Support/waldo/backups:/backups:ro" \
+  --entrypoint sh waldo -c 'gunzip -c "$(ls -t /backups/*.db.gz | head -1)" > /data/waldo.db'
+docker compose up -d
+docker compose logs -f
+```
+
+Going back: `docker compose down`, copy the database out the same way (`/data/waldo.db` to the data
+folder), `waldo service start`. Without the copy the native service starts from its older database
+and sends again what the container already sent.
+
+### SSH for the Wazuh tunnel
+
+Your `~/.ssh` is not mounted: ssh rejects a `~/.ssh/config` owned by another user, and the container
+need not see all your keys. Give it a folder of its own, e.g. `~/.config/waldo/ssh`, with:
+
+- `config` – only the tunnel's Host block, plus `UserKnownHostsFile /ssh/known_hosts`; without
+  macOS-only options such as `UseKeychain`;
+- `known_hosts` – the lines for those hosts from your `~/.ssh/known_hosts`.
+
+Then `cp deploy/docker-compose.override.example.yml docker-compose.override.yml` (git-ignored) and
+`export WALDO_SSH="$HOME/.config/waldo/ssh"`. On a Mac the key stays in your ssh agent (Docker
+Desktop passes it in; load it once with `ssh-add --apple-use-keychain ~/.ssh/<key>`). On a Linux
+server use a deploy key readable by UID 10001, named in that config with `IdentityFile /ssh/<key>`.
+`waldo doctor` in the container shows whether the tunnel opens.
 
 ## 2. Linux native (systemd)
 

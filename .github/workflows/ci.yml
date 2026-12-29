@@ -86,3 +86,5 @@ jobs:
         run: |
           touch .env
           docker compose config -q
+      - name: Tools in the image
+        run: docker run --rm --entrypoint sh waldo:ci -c 'ssh -V && git --version && gitleaks version'

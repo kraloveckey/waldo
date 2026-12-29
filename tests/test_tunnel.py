@@ -39,6 +39,14 @@ def test_command_is_fixed() -> None:
         tunnel.ssh_command("-oProxyCommand=x", 9200, "127.0.0.1:9200")
 
 
+def test_another_ssh_config_for_a_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WALDO_SSH_CONFIG", raising=False)
+    assert "-F" not in tunnel.ssh_command("wazuh-tunnel", 9200, "127.0.0.1:9200")
+    monkeypatch.setenv("WALDO_SSH_CONFIG", "/ssh/config")
+    cmd = tunnel.ssh_command("wazuh-tunnel", 9200, "127.0.0.1:9200")
+    assert cmd[:3] == ["ssh", "-F", "/ssh/config"] and cmd[-1] == "wazuh-tunnel"
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

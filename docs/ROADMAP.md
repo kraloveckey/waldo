@@ -52,9 +52,10 @@ Markers: `[ ]` not started · `[~]` in progress · `[x]` done. Each item names t
       recorded real days (ADR-064, ADR-066); pip-audit and gitleaks in CI
 
 ## Next
-- [ ] A week of daily use: count the noise, tune rules and the watchlist with `waldo replay run`
-- [~] Docker image: built and smoke-tested in CI on every push; published and run on a server
-      after that week (ADR-018)
+- [x] A week of daily use: noise counted with `waldo replay run`; fixes ADR-080, ADR-081
+- [x] Docker: run your existing config and database in a container, Wazuh tunnel and gitleaks
+      included, built and smoke-tested in CI on every push (ADR-082). No registry image: build it
+      from the repository.
 
 ## Ideas, not planned yet
 - More chat targets: Slack, Matrix (Apprise covers some today)

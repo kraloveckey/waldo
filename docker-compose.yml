@@ -1,21 +1,26 @@
-# Waldo on a Linux server or on a Mac with Docker Desktop / OrbStack.
-#   cp .env.example .env && chmod 600 .env    # fill in secrets
-#   mkdir -p config && cp config/*.example.yaml ...   # see deploy/README.md
-#   docker compose run --rm waldo config validate
-#   docker compose up -d
+# Waldo on a Linux server or on a Mac with Docker Desktop / OrbStack (deploy/README.md, section 1).
+# Run one Waldo at a time: two would send every message twice and fight over the Telegram bot.
+#
+# Paths come from the environment, defaults in brackets:
+#   WALDO_CONFIG    your config folder            (./config)
+#   WALDO_ENV_FILE  your secrets file             (./.env)
+#   WALDO_DATA      a named volume or a folder    (waldo-data)
+# e.g. export WALDO_CONFIG="$HOME/.config/waldo" WALDO_ENV_FILE="$HOME/.config/waldo/.env"
+# SSH for the Wazuh tunnel: deploy/docker-compose.override.example.yml.
 
 services:
   waldo:
     build: .
     image: waldo:local
     restart: unless-stopped
-    env_file: .env
+    env_file: ${WALDO_ENV_FILE:-.env}
     volumes:
-      - ./config:/config:ro
-      - waldo-data:/data
+      - ${WALDO_CONFIG:-./config}:/config:ro
+      - ${WALDO_DATA:-waldo-data}:/data
     read_only: true
     tmpfs:
       - /tmp
+      - /home/waldo
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

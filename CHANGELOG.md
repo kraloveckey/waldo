@@ -4,6 +4,11 @@ Waldo follows [semantic versioning](https://semver.org). Decisions behind each c
 
 ## Unreleased
 
+- Docker for a real setup (ADR-082): the image has `ssh`, `git` and `gitleaks` (checked against the
+  release checksums) and a home for its user; compose reads your config, env file and data from
+  `WALDO_CONFIG`, `WALDO_ENV_FILE`, `WALDO_DATA`; `deploy/docker-compose.override.example.yml` adds
+  SSH for the Wazuh tunnel (`WALDO_SSH_CONFIG`, the Mac's ssh agent); deploy/README.md section 1
+  covers moving a database in and out and running one Waldo at a time.
 - Fix: a bulletin for many CVEs (an Ubuntu USN, a vendor advisory) gave every CVE it lists all the
   others as aliases; the threats table grew with the square of the list (ADR-080).
   `waldo db compact --yes` repairs a database written before; `waldo doctor` and `waldo db stats`

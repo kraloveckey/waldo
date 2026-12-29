@@ -32,3 +32,6 @@ CLAUDE.md
 # OS / tooling noise
 .DS_Store
 Claude outputs/
+
+# your own compose additions (SSH for the Wazuh tunnel, ADR-082)
+docker-compose.override.yml
